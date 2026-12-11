@@ -14,7 +14,7 @@ import type { LectureRef } from '@canvas-assistant/shared';
 import { captionsToText } from '@/services/media/captions';
 import { galleryLaunch, galleryToolId, LectureError } from '@/services/media/gallery-launch';
 import { captionFile, kaltura, KalturaError, searchGallery, withSessions } from '@/services/media/kaltura-api';
-import { galleryCards, pageRedirect, pageSessions, readGalleryPage, type GalleryPage } from '@/services/media/kaltura-parse';
+import { galleryCards, galleryCategories, pageRedirect, pageSessions, readGalleryPage, type GalleryPage } from '@/services/media/kaltura-parse';
 import { webRequest } from '@/services/media/web';
 
 export { LectureError };
@@ -70,14 +70,26 @@ async function openGallery(courseId: string): Promise<Gallery> {
         page = readGalleryPage(reply.text, reply.url);
     }
     if (!reply.ok) throw new LectureError(`The Media Gallery didn't open (${reply.error ?? `Kaltura answered ${reply.status}`}).`);
-    if (page.categoryId === null) throw new LectureError(`The Media Gallery opened, but its list of recordings wasn't where the assistant looks for it (${landing(reply.text, reply.url)}).`);
+    const candidates = galleryCategories(reply.text, new URL(reply.url).pathname);
+    if (candidates.length === 0) throw new LectureError(`The Media Gallery opened, but its list of recordings wasn't where the assistant looks for it (${landing(reply.text, reply.url)}).`);
 
-    let list: LectureList;
-    try {
-        list = { lectures: (await withSessions(page.sessions, (ks) => searchGallery(page, ks))).value, complete: true };
-    } catch {
+    // Each candidate category with each session, until one search finds recordings: a session without
+    // the gallery's entitlement answers an empty list rather than an error.
+    let list: LectureList | null = null;
+    search: for (const categoryId of candidates) {
+        for (const ks of page.sessions) {
+            const lectures = await searchGallery({ ...page, categoryId }, ks).catch(() => []);
+            if (lectures.length === 0) continue;
+            page = { ...page, categoryId, sessions: [ks, ...page.sessions.filter((s) => s !== ks)] };
+            list = { lectures, complete: true };
+            break search;
+        }
+    }
+    if (!list) {
+        page = { ...page, categoryId: candidates[0]! };
         list = { lectures: galleryCards(reply.text), complete: false };
     }
+    if (list.lectures.length === 0) throw new LectureError(`The Media Gallery opened, but the assistant found no recordings in it (searched categories ${candidates.join(', ')}; ${landing(reply.text, reply.url)}).`);
     const lectures = list.lectures.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
     return { ...list, lectures, page, sessions: page.sessions };
 }

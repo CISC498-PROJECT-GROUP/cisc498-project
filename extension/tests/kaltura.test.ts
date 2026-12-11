@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { KalturaError, withSessions } from '@/services/media/kaltura-sessions';
-import { bestCaption, capturedDay, cardDate, durationMinutes, entryLecture, galleryCategory, pageRedirect, pageSessions, readGalleryPage } from '@/services/media/kaltura-parse';
+import { bestCaption, capturedDay, cardDate, durationMinutes, entryLecture, galleryCategories, galleryCategory, pageRedirect, pageSessions, readGalleryPage } from '@/services/media/kaltura-parse';
 
 // Reading Kaltura's gallery: the page's address and inline config name the gallery and its sessions;
 // entries become lectures dated by recording day; the caption track worth reading is chosen; and a
@@ -30,6 +30,11 @@ describe('a course gallery opened by the LTI launch', () => {
         expect(galleryCategory('<a href="\\/channel\\/CISC304\\/555123">', LAUNCH)).toBe('555123');
         expect(galleryCategory('<a href="/media/t/1_abcd1234/416353992">Lecture</a>', LAUNCH)).toBe('416353992');
         expect(galleryCategory('<p>University of Delaware</p>', LAUNCH)).toBeNull();
+    });
+
+    it('puts the recording links ahead of a root category, and drops 0', () => {
+        const html = '{"rootCategoryId":"111","categoryId":"0"}<a href="/media/t/1_abcd1234/416353992">x</a>';
+        expect(galleryCategories(html, LAUNCH)).toEqual(['416353992', '111']);
     });
 
     it("follows a page's own redirect on its origin only", () => {
