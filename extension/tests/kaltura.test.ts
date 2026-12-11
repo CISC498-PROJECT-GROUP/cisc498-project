@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { KalturaError, withSessions } from '@/services/media/kaltura-sessions';
-import { bestCaption, capturedDay, cardDate, durationMinutes, entryLecture, pageSessions, readGalleryPage } from '@/services/media/kaltura-parse';
+import { bestCaption, capturedDay, cardDate, durationMinutes, entryLecture, galleryCategory, pageRedirect, pageSessions, readGalleryPage } from '@/services/media/kaltura-parse';
 
 // Reading Kaltura's gallery: the page's address and inline config name the gallery and its sessions;
 // entries become lectures dated by recording day; the caption track worth reading is chosen; and a
@@ -19,6 +19,25 @@ describe('readGalleryPage', () => {
         expect(page.categoryId).toBe('77');
         expect(page.serviceUrl).toBe('https://cdnapisec.kaltura.com');
         expect(pageSessions('{"ks":"tooShort"}')).toEqual([]);
+    });
+});
+
+describe('a course gallery opened by the LTI launch', () => {
+    const LAUNCH = '/canvas/index/launch/target/course-gallery';
+
+    it('reads the category from config named otherwise, a channel link, or the recording links', () => {
+        expect(galleryCategory('{"courseGalleryCategoryId":"416353992"}', LAUNCH)).toBe('416353992');
+        expect(galleryCategory('<a href="\\/channel\\/CISC304\\/555123">', LAUNCH)).toBe('555123');
+        expect(galleryCategory('<a href="/media/t/1_abcd1234/416353992">Lecture</a>', LAUNCH)).toBe('416353992');
+        expect(galleryCategory('<p>University of Delaware</p>', LAUNCH)).toBeNull();
+    });
+
+    it("follows a page's own redirect on its origin only", () => {
+        const at = 'https://1.kaf.kaltura.com' + LAUNCH;
+        expect(pageRedirect('<script>window.location.href = "/channel/x/42";</script>', at)).toBe('https://1.kaf.kaltura.com/channel/x/42');
+        expect(pageRedirect('<meta http-equiv="refresh" content="0;url=/hosted/index/course-gallery">', at)).toBe('https://1.kaf.kaltura.com/hosted/index/course-gallery');
+        expect(pageRedirect('<script>location.replace("https://evil.example/x")</script>', at)).toBeNull();
+        expect(pageRedirect('<p>nothing</p>', at)).toBeNull();
     });
 });
 

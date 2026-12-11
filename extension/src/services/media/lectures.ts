@@ -14,7 +14,7 @@ import type { LectureRef } from '@canvas-assistant/shared';
 import { captionsToText } from '@/services/media/captions';
 import { galleryLaunch, galleryToolId, LectureError } from '@/services/media/gallery-launch';
 import { captionFile, kaltura, KalturaError, searchGallery, withSessions } from '@/services/media/kaltura-api';
-import { galleryCards, pageSessions, readGalleryPage, type GalleryPage } from '@/services/media/kaltura-parse';
+import { galleryCards, pageRedirect, pageSessions, readGalleryPage, type GalleryPage } from '@/services/media/kaltura-parse';
 import { webRequest } from '@/services/media/web';
 
 export { LectureError };
@@ -41,16 +41,35 @@ function landing(html: string, url: string): string {
     const address = new URL(url);
     const form = doc.querySelector('form')?.getAttribute('action');
     const title = doc.title.trim();
-    return [`landed on ${address.origin}${address.pathname}`, title && `titled "${title}"`, form && `with a form posting to ${form.split('?')[0]}`].filter(Boolean).join(', ');
+    const links = doc.querySelectorAll('a[href*="/media/"]').length;
+    const frames = [...doc.querySelectorAll('iframe[src]')].map((f) => (f.getAttribute('src') ?? '').split('?')[0]).filter(Boolean);
+    return [
+        `landed on ${address.origin}${address.pathname}`,
+        title && `titled "${title}"`,
+        form && `with a form posting to ${form.split('?')[0]}`,
+        `${links} recording link${links === 1 ? '' : 's'}`,
+        `${pageSessions(html).length} Kaltura session${pageSessions(html).length === 1 ? '' : 's'}`,
+        frames.length > 0 && `frames ${frames.join(', ')}`,
+        `${html.length} characters`,
+    ]
+        .filter(Boolean)
+        .join(', ');
 }
 
 async function openGallery(courseId: string): Promise<Gallery> {
     const toolId = await galleryToolId(courseId);
     if (toolId === null) throw new LectureError('This course has no Media Gallery, so there are no recorded lectures to read.');
     const form = await galleryLaunch(courseId, toolId);
-    const reply = await webRequest({ url: form.action, method: 'POST', form: form.fields });
+    let reply = await webRequest({ url: form.action, method: 'POST', form: form.fields });
+    let page = readGalleryPage(reply.text, reply.url);
+    // The launch can answer with a page that only sends the browser on to the gallery.
+    for (let hop = 0; hop < 3 && reply.ok && page.categoryId === null; hop++) {
+        const next = pageRedirect(reply.text, reply.url);
+        if (!next) break;
+        reply = await webRequest({ url: next, method: 'GET' });
+        page = readGalleryPage(reply.text, reply.url);
+    }
     if (!reply.ok) throw new LectureError(`The Media Gallery didn't open (${reply.error ?? `Kaltura answered ${reply.status}`}).`);
-    const page = readGalleryPage(reply.text, reply.url);
     if (page.categoryId === null) throw new LectureError(`The Media Gallery opened, but its list of recordings wasn't where the assistant looks for it (${landing(reply.text, reply.url)}).`);
 
     let list: LectureList;
