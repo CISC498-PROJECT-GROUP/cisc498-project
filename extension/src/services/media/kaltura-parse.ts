@@ -24,14 +24,26 @@ const unescapeJson = (text: string): string => text.replace(/\\\//g, '/');
 /** Kaltura sessions in a page's inline configuration ("ks":"djJ8…"). */
 export const pageSessions = (html: string): string[] => [...new Set([...html.matchAll(/"ks"\s*:\s*"([A-Za-z0-9_\-|=+/]{40,})"/g)].map((match) => match[1]!))];
 
-/** The gallery's Kaltura category. A channel's address carries it (/channel/<name>/<id>); a course
-    gallery opened by the LTI launch (/canvas/index/launch/target/course-gallery) does not, so it is read
-    from the page: its config (categoryId, courseGalleryCategoryId, category_id), a channel link, or the
-    recording links, which Kaltura writes as /media/t/<entryId>/<categoryId>. */
-export function galleryCategory(html: string, pathname: string): string | null {
+/** The gallery's Kaltura category, candidates most likely first. A channel's address carries it
+    (/channel/<name>/<id>); a course gallery opened by the LTI launch (/canvas/index/launch/target/
+    course-gallery) does not, so it is read from the page: the recording links, which Kaltura writes as
+    /media/t/<entryId>/<categoryId>; config keys that name the gallery's category; channel links; and
+    last any key ending in category id — a page carries several (a root, a site's), so each candidate
+    is tried until one holds recordings. */
+export function galleryCategories(html: string, pathname: string): string[] {
     const text = unescapeJson(html);
-    return /\/channel\/[^/]+\/(\d+)/.exec(pathname)?.[1] ?? /category_?id["']?\s*[:=]\s*["']?(\d+)/i.exec(text)?.[1] ?? /\/channel\/[^"'\s/<>]+\/(\d{3,})/.exec(text)?.[1] ?? /\/media\/t\/[01]_[a-z0-9]{6,}\/(\d{3,})/i.exec(text)?.[1] ?? null;
+    const all = (pattern: RegExp): string[] => [...text.matchAll(pattern)].map((m) => m[1]!);
+    const found = [
+        ...(/\/channel\/[^/]+\/(\d+)/.exec(pathname)?.slice(1, 2) ?? []),
+        ...all(/\/media\/t\/[01]_[a-z0-9]{6,}\/(\d{3,})/gi),
+        ...all(/["'](?:courseGallery|gallery|channel)?categoryId["']\s*:\s*["']?(\d+)/gi),
+        ...all(/\/channel\/[^"'\s/<>]+\/(\d{3,})/g),
+        ...all(/category_?id["']?\s*[:=]\s*["']?(\d+)/gi),
+    ];
+    return [...new Set(found)].filter((id) => id !== '0').slice(0, 6);
 }
+
+export const galleryCategory = (html: string, pathname: string): string | null => galleryCategories(html, pathname)[0] ?? null;
 
 /** Where a page sends the browser next by itself — a meta refresh or a script setting location —
     when that is on the page's own origin; null otherwise. */
