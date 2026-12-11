@@ -4,10 +4,11 @@
 // stand-in gallery is same-origin, so the request goes direct.
 
 import type { WebReply, WebRequest } from '@/services/api/messages';
+import { askWorker } from '@/services/api/worker';
 import { inExtension } from '@/services/config';
 
 export async function webRequest(request: Omit<WebRequest, 'type'>): Promise<WebReply> {
-    if (inExtension()) return (await chrome.runtime.sendMessage({ type: 'web', ...request })) as WebReply;
+    if (inExtension()) return askWorker<WebReply>({ type: 'web', ...request }, (error) => ({ ok: false, status: 0, url: request.url, text: '', error }));
     try {
         const body = request.form ? new URLSearchParams(request.form) : request.json !== undefined ? JSON.stringify(request.json) : undefined;
         const headers = request.json !== undefined ? { 'content-type': 'application/json' } : undefined;

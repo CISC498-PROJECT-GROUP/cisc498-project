@@ -7,6 +7,7 @@
 
 import type { ContentBlock } from '@canvas-assistant/shared';
 import type { FileReply } from '@/services/api/messages';
+import { askWorker } from '@/services/api/worker';
 import { canvasGet } from '@/services/canvas/canvas-api';
 import { htmlToText } from '@/services/canvas/html-text';
 import { inExtension } from '@/services/config';
@@ -19,7 +20,7 @@ const MAX_BYTES = 12 * 1024 * 1024;
 const TEXT_TYPES = /^(text\/|application\/(json|xml|csv|x-yaml))/;
 
 async function download(url: string): Promise<FileReply> {
-    if (inExtension()) return (await chrome.runtime.sendMessage({ type: 'file', url, maxBytes: MAX_BYTES })) as FileReply;
+    if (inExtension()) return askWorker<FileReply>({ type: 'file', url, maxBytes: MAX_BYTES }, (error) => ({ ok: false, status: 0, contentType: '', base64: '', error }));
     const response = await fetch(url, { credentials: 'same-origin' });
     const contentType = (response.headers.get('content-type') ?? '').split(';')[0]!.trim();
     const bytes = new Uint8Array(await response.arrayBuffer());

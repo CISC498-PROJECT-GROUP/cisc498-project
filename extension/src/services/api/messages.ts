@@ -14,6 +14,8 @@ export interface ApiReply {
     json: unknown;
     /** Set when the fetch itself failed — the backend is down or the address is wrong. */
     networkError?: string;
+    /** Set when the background worker itself didn't answer — see worker.ts. */
+    workerError?: string;
 }
 
 export interface FileRequest {

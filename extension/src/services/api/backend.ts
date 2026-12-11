@@ -7,6 +7,7 @@
 
 import type { Envelope } from '@canvas-assistant/shared';
 import type { ApiReply, ApiRequest } from '@/services/api/messages';
+import { askWorker } from '@/services/api/worker';
 import { API_BASE, inExtension } from '@/services/config';
 
 export class BackendError extends Error {
@@ -19,7 +20,7 @@ export class BackendError extends Error {
 }
 
 async function send(request: ApiRequest): Promise<ApiReply> {
-    if (inExtension()) return (await chrome.runtime.sendMessage(request)) as ApiReply;
+    if (inExtension()) return askWorker<ApiReply>(request, (workerError) => ({ status: 0, json: null, workerError }));
     try {
         const response = await fetch(`${API_BASE}${request.path}`, {
             method: request.method,
@@ -33,6 +34,7 @@ async function send(request: ApiRequest): Promise<ApiReply> {
 }
 
 const describe = (reply: ApiReply): string => {
+    if (reply.workerError !== undefined) return `Something went wrong: ${reply.workerError}.`;
     if (reply.networkError !== undefined) return `I can't reach the assistant server at ${API_BASE}. Is it running? (bun run dev:api)`;
     const message = (reply.json as Envelope<unknown> | null)?.message;
     if (reply.status === 503) return `The assistant server isn't set up yet: ${message ?? 'no API key'}.`;
