@@ -34,6 +34,16 @@ interface Gallery extends LectureList {
 const galleries = new Map<string, Promise<Gallery>>();
 const transcripts = new Map<string, Promise<string | null>>();
 
+/** Where a launch ended up, for an error: the address without its query, the page's title, and any
+    form it would post on — enough to tell a gallery page from a sign-in hop, nothing from the student. */
+function landing(html: string, url: string): string {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const address = new URL(url);
+    const form = doc.querySelector('form')?.getAttribute('action');
+    const title = doc.title.trim();
+    return [`landed on ${address.origin}${address.pathname}`, title && `titled "${title}"`, form && `with a form posting to ${form.split('?')[0]}`].filter(Boolean).join(', ');
+}
+
 async function openGallery(courseId: string): Promise<Gallery> {
     const toolId = await galleryToolId(courseId);
     if (toolId === null) throw new LectureError('This course has no Media Gallery, so there are no recorded lectures to read.');
@@ -41,7 +51,7 @@ async function openGallery(courseId: string): Promise<Gallery> {
     const reply = await webRequest({ url: form.action, method: 'POST', form: form.fields });
     if (!reply.ok) throw new LectureError(`The Media Gallery didn't open (${reply.error ?? `Kaltura answered ${reply.status}`}).`);
     const page = readGalleryPage(reply.text, reply.url);
-    if (page.categoryId === null) throw new LectureError("The Media Gallery opened, but its list of recordings wasn't where the assistant looks for it.");
+    if (page.categoryId === null) throw new LectureError(`The Media Gallery opened, but its list of recordings wasn't where the assistant looks for it (${landing(reply.text, reply.url)}).`);
 
     let list: LectureList;
     try {
